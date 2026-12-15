@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen Frame – Google Photos sign-in</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #10141c; color: #e8ecf4; padding: 2em; line-height: 1.5; }
+  h1 { font-size: 1.4em; }  .err { color: #ffb4a8; }
+</style>
+</head>
+<body>
+<h1>Lumen Frame</h1>
+<p id="msg">Connecting to Google…</p>
+<script>
+// ====== The only line to edit: your Google "Web application" client ID ======
+var CLIENT_ID = "PASTE_YOUR_CLIENT_ID_HERE.apps.googleusercontent.com";
+// ============================================================================
+
+// What this page does: the TV shows a QR code that opens this page on your phone.
+// The page sends you to Google to approve read-only access to the photos you pick,
+// then passes Google's short-lived permission straight back to your TV over your
+// home Wi-Fi. Nothing is stored on this page or sent anywhere else.
+
+var SCOPE = "https://www.googleapis.com/auth/photospicker.mediaitems.readonly";
+var here = location.origin + location.pathname;
+var query = new URLSearchParams(location.search);
+var hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+
+function say(text, isError) {
+  var el = document.getElementById("msg");
+  el.textContent = text;
+  el.className = isError ? "err" : "";
+}
+
+// Only ever hand the permission to a device on a home network (never an internet address).
+function isHomeNetworkAddress(a) {
+  var m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{2,5})$/.exec(a || "");
+  if (!m) return false;
+  var p = m.slice(1, 5).map(Number);
+  if (p.some(function (n) { return n > 255; })) return false;
+  return p[0] === 10 || (p[0] === 192 && p[1] === 168) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31);
+}
+function isNonce(n) { return /^[A-Za-z0-9]{8,64}$/.test(n || ""); }
+
+if (hash.get("access_token")) {
+  // Step 2: back from Google. Pass the permission to the TV.
+  var state = (hash.get("state") || "").split("|");
+  if (isHomeNetworkAddress(state[0]) && isNonce(state[1])) {
+    say("Approved. Sending you to your TV…");
+    location.replace("http://" + state[0] + "/cb?token=" + encodeURIComponent(hash.get("access_token")) + "&n=" + state[1]);
+  } else {
+    say("This sign-in link is not valid. Please scan the code on your TV again.", true);
+  }
+} else if (hash.get("error") || query.get("error")) {
+  say("Google did not give permission (" + (hash.get("error") || query.get("error")) + "). Scan the code on your TV to try again.", true);
+} else if (query.get("tv")) {
+  // Step 1: arrived from the TV's QR code. Go to Google.
+  if (CLIENT_ID.indexOf("PASTE_YOUR") === 0) {
+    say("This page has not been set up yet: the Google client ID is missing.", true);
+  } else if (!isHomeNetworkAddress(query.get("tv")) || !isNonce(query.get("n"))) {
+    say("This sign-in link is not valid. Please scan the code on your TV again.", true);
+  } else {
+    location.replace("https://accounts.google.com/o/oauth2/v2/auth" +
+      "?client_id=" + encodeURIComponent(CLIENT_ID) +
+      "&redirect_uri=" + encodeURIComponent(here) +
+      "&response_type=token" +
+      "&scope=" + encodeURIComponent(SCOPE) +
+      "&state=" + encodeURIComponent(query.get("tv") + "|" + query.get("n")));
+  }
+} else {
+  say("This page is part of the Lumen Frame TV app's Google Photos set-up. To use it, open Lumen Frame on your TV and scan the code it shows.");
+}
+</script>
+</body>
+</html>
